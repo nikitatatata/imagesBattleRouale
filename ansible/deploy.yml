@@ -63,6 +63,7 @@
         - backend/models.py
         - backend/svg_sanitizer.py
         - backend/ws_manager.py
+        - backend/metrics.py
         - backend/main.py
         - frontend/package.json
         - frontend/package-lock.json
@@ -92,19 +93,39 @@
         mode: '0644'
       register: dockerignore
 
+    - name: Create Grafana provisioning directory
+      ansible.builtin.file:
+        path: "{{ project_dir }}/grafana/provisioning/datasources"
+        state: directory
+        owner: root
+        group: root
+        mode: '0755'
+
+    - name: Copy monitoring configuration
+      ansible.builtin.copy:
+        src: "{{ playbook_dir }}/../{{ item.src }}"
+        dest: "{{ project_dir }}/{{ item.dest }}"
+        owner: root
+        group: root
+        mode: '0644'
+      loop:
+        - { src: prometheus.yml, dest: prometheus.yml }
+        - { src: grafana/provisioning/datasources/prometheus.yml, dest: grafana/provisioning/datasources/prometheus.yml }
+      register: monitoring_files
+
     - name: Build and start application stack
       ansible.builtin.command:
         cmd: "{{ compose_command }} up -d --build"
         chdir: "{{ project_dir }}"
       when: >-
         compose_file.changed or dockerfile.changed or source_files.changed
-        or source_directories.changed or dockerignore.changed
+        or source_directories.changed or dockerignore.changed or monitoring_files.changed
       register: compose_up
       changed_when: true
 
-    - name: Check application and MongoDB containers
+    - name: Check application, database and monitoring containers
       ansible.builtin.command:
-        argv: [podman, inspect, --format, '{% raw %}{{.State.Running}}{% endraw %}', ibr-app, my-mongodb]
+        argv: [podman, inspect, --format, '{% raw %}{{.State.Running}}{% endraw %}', ibr-app, my-mongodb, ibr-prometheus, ibr-grafana]
       register: container_state
       changed_when: false
       failed_when: false
@@ -114,6 +135,6 @@
         cmd: "{{ compose_command }} up -d"
         chdir: "{{ project_dir }}"
       when: >-
-        container_state.rc != 0 or container_state.stdout_lines != ['true', 'true']
+        container_state.rc != 0 or container_state.stdout_lines != ['true', 'true', 'true', 'true']
       register: compose_started
       changed_when: true

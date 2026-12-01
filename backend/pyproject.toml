@@ -6,6 +6,7 @@ readme = "README.md"
 requires-python = ">=3.13"
 dependencies = [
     "fastapi[standard]>=0.165.0",
+    "prometheus-client>=0.26.0",
     "pydantic>=2.14.4",
     "pymongo>=4.20.1",
     "python-multipart>=0.0.34",
