@@ -26,7 +26,7 @@ WORKDIR /app
 COPY backend/pyproject.toml backend/uv.lock ./
 RUN uv sync --frozen --no-dev --no-install-project
 
-COPY backend/db.py backend/models.py backend/svg_sanitizer.py backend/ws_manager.py backend/main.py ./
+COPY backend/db.py backend/models.py backend/svg_sanitizer.py backend/ws_manager.py backend/metrics.py backend/main.py ./
 COPY --from=frontend-build /frontend/dist /app/static
 RUN mkdir -p /app/upload/avatars
 

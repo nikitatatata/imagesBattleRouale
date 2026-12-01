@@ -185,8 +185,8 @@ GitHub Actions использует Docker Buildx внутри runner, а лок
 - [x] Создан `ansible/deploy.yml`
 - [x] Playbook устанавливает `podman` и `podman-compose` на Debian
 - [x] Создаёт `/opt/images-battle-royale`
-- [x] Копирует compose-файл, Dockerfile и исходники, необходимые для сборки
-- [x] Запускает стек через `podman-compose`
+- [x] Копирует compose-файл, Dockerfile, исходники и конфигурацию мониторинга
+- [x] Запускает app, mongo, Prometheus и Grafana через `podman-compose`
 - [ ] Установить Ansible и выполнить playbook на Debian 13
 - [ ] Запустить playbook повторно и проверить отсутствие лишних изменений
 
@@ -221,13 +221,26 @@ Playbook запускает Podman от root; его контейнеры и т�
 
 #### Наблюдаемость
 
-- [ ] Добавить endpoint `/metrics` с `prom-client`-аналогом для FastAPI
-- [ ] Добавить Prometheus и Grafana в compose-стек
-- [ ] Добавить `prometheus.yml` со scrape target приложения
-- [ ] Проверить доступность Grafana и состояние target `UP`
+- [x] Добавлен endpoint `/metrics` на основе `prometheus-client`
+- [x] Prometheus и Grafana добавлены в compose-стек
+- [x] `prometheus.yml` настроен на scrape приложения
+- [x] Проверены Grafana, datasource и target `UP`
 
-Этот пункт пока не отмечен выполненным: текущий проект не содержит Prometheus
-метрик и не должен получать непроверенные зависимости только ради чек-листа.
+Метрики: http://localhost:8000/metrics; Prometheus: http://localhost:9090;
+Grafana: http://localhost:3001. Datasource Prometheus подключён автоматически.
+Для локальной проверки Grafana использует `admin/admin`; перед внешним доступом
+задайте `GRAFANA_ADMIN_USER` и `GRAFANA_ADMIN_PASSWORD` и ограничьте доступ.
+
+```bash
+podman-compose up -d --build
+curl http://localhost:8000/metrics
+curl http://localhost:9090/api/v1/targets
+curl http://localhost:3001/api/health
+```
+
+Ansible syntax-check пройден через `uvx --from ansible-core ansible-playbook
+-i localhost, -c local --syntax-check ansible/deploy.yml`. Полный запуск и
+проверка идемпотентности пока не выполнены: sudo требует пароль.
 
 #### Итог текущей проверки
 

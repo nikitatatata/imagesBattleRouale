@@ -40,6 +40,43 @@ services:
     networks:
       - app-net
 
+  prometheus:
+    image: docker.io/prom/prometheus:v3.5.0
+    container_name: ibr-prometheus
+    restart: unless-stopped
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus_data:/prometheus
+    depends_on:
+      app:
+        condition: service_started
+    networks:
+      - app-net
+
+  grafana:
+    image: docker.io/grafana/grafana:12.1.1
+    container_name: ibr-grafana
+    restart: unless-stopped
+    ports:
+      - "3001:3000"
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./grafana/provisioning/datasources:/etc/grafana/provisioning/datasources:ro
+    depends_on:
+      prometheus:
+        condition: service_started
+    networks:
+      - app-net
+
 networks:
   app-net:
     driver: bridge
@@ -47,3 +84,5 @@ networks:
 volumes:
   mongo_data:
   avatars_data:
+  prometheus_data:
+  grafana_data:
