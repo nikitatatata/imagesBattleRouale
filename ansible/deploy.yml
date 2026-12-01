@@ -1,0 +1,119 @@
+---
+- name: Deploy Images Battle Royale with Podman
+  hosts: localhost
+  connection: local
+  become: true
+  vars:
+    project_dir: /opt/images-battle-royale
+    compose_command: podman-compose
+
+  tasks:
+    - name: Install Podman and Podman Compose on Debian
+      ansible.builtin.apt:
+        name:
+          - podman
+          - podman-compose
+        state: present
+        update_cache: true
+
+    - name: Create deployment directory
+      ansible.builtin.file:
+        path: "{{ project_dir }}"
+        state: directory
+        owner: root
+        group: root
+        mode: '0755'
+
+    - name: Copy compose file
+      ansible.builtin.copy:
+        src: "{{ playbook_dir }}/../podman-compose.yaml"
+        dest: "{{ project_dir }}/podman-compose.yaml"
+        owner: root
+        group: root
+        mode: '0644'
+      register: compose_file
+
+    - name: Copy Dockerfile
+      ansible.builtin.copy:
+        src: "{{ playbook_dir }}/../Dockerfile"
+        dest: "{{ project_dir }}/Dockerfile"
+        owner: root
+        group: root
+        mode: '0644'
+      register: dockerfile
+
+    - name: Create source directories
+      ansible.builtin.file:
+        path: "{{ project_dir }}/{{ item }}"
+        state: directory
+        mode: '0755'
+      loop: [backend, frontend]
+
+    - name: Copy required backend and frontend files
+      ansible.builtin.copy:
+        src: "{{ playbook_dir }}/../{{ item }}"
+        dest: "{{ project_dir }}/{{ item }}"
+        owner: root
+        group: root
+        mode: '0644'
+      loop:
+        - backend/pyproject.toml
+        - backend/uv.lock
+        - backend/db.py
+        - backend/models.py
+        - backend/svg_sanitizer.py
+        - backend/ws_manager.py
+        - backend/main.py
+        - frontend/package.json
+        - frontend/package-lock.json
+        - frontend/index.html
+        - frontend/tsconfig.json
+        - frontend/tsconfig.app.json
+        - frontend/tsconfig.node.json
+        - frontend/vite.config.ts
+      register: source_files
+
+    - name: Copy frontend source directories
+      ansible.builtin.copy:
+        src: "{{ playbook_dir }}/../frontend/{{ item }}/"
+        dest: "{{ project_dir }}/frontend/{{ item }}/"
+        owner: root
+        group: root
+        mode: preserve
+      loop: [src, public]
+      register: source_directories
+
+    - name: Copy Docker ignore file
+      ansible.builtin.copy:
+        src: "{{ playbook_dir }}/../.dockerignore"
+        dest: "{{ project_dir }}/.dockerignore"
+        owner: root
+        group: root
+        mode: '0644'
+      register: dockerignore
+
+    - name: Build and start application stack
+      ansible.builtin.command:
+        cmd: "{{ compose_command }} up -d --build"
+        chdir: "{{ project_dir }}"
+      when: >-
+        compose_file.changed or dockerfile.changed or source_files.changed
+        or source_directories.changed or dockerignore.changed
+      register: compose_up
+      changed_when: true
+
+    - name: Check application and MongoDB containers
+      ansible.builtin.command:
+        argv: [podman, inspect, --format, '{% raw %}{{.State.Running}}{% endraw %}', ibr-app, my-mongodb]
+      register: container_state
+      changed_when: false
+      failed_when: false
+
+    - name: Ensure application stack is running
+      ansible.builtin.command:
+        cmd: "{{ compose_command }} up -d"
+        chdir: "{{ project_dir }}"
+      when: >-
+        container_state.rc != 0 or container_state.stdout_lines != ['true', 'true']
+      register: compose_started
+      changed_when: true
