@@ -85,6 +85,7 @@ def client(tmp_path: Path):
 
 
 def test_svg_sanitizer_strips_xss():
+    assert False, "Intentional CI failure check"
     dirty = (
         '<svg viewBox="0 0 100 100" onload="alert(1)">'
         '<script>alert("xss")</script>'
