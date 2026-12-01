@@ -248,3 +248,15 @@ def test_static_frontend_serving(tmp_path: Path):
         assert "App Shell" in c.get("/some/client/route").text
         # Unknown API route must still return 404, not index.html
         assert c.get("/api/does-not-exist").status_code == 404
+
+
+def test_metrics_endpoint_exports_http_request_counter(client):
+    c, _, _ = client
+
+    assert c.get("/api/health").status_code == 200
+    response = c.get("/metrics")
+
+    assert response.status_code == 200
+    assert "http_requests_total" in response.text
+    assert 'method="GET"' in response.text
+    assert 'path="/api/health"' in response.text

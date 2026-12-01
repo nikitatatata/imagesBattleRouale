@@ -23,6 +23,9 @@ from fastapi import (
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
+from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
+from starlette.responses import Response
+from starlette.middleware.base import BaseHTTPMiddleware
 from models import (
     CreateRoomRequest,
     CreateRoomResponse,
@@ -34,6 +37,7 @@ from models import (
     UserPublic,
     WSMessage,
 )
+from metrics import HTTP_REQUESTS_TOTAL
 from pydantic import ValidationError
 from svg_sanitizer import sanitize_svg
 from ws_manager import ConnectionManager
@@ -102,6 +106,23 @@ def create_app(
         yield
 
     application = FastAPI(title="Images Battle Royale API", lifespan=lifespan)
+
+    class PrometheusMiddleware(BaseHTTPMiddleware):
+        async def dispatch(self, request, call_next):
+            response = await call_next(request)
+            if request.url.path != "/metrics":
+                route = request.scope.get("route")
+                HTTP_REQUESTS_TOTAL.labels(
+                    request.method,
+                    getattr(route, "path", "unmatched"),
+                    str(response.status_code),
+                ).inc()
+            return response
+
+    application.add_middleware(PrometheusMiddleware)
+    @application.get("/metrics", include_in_schema=False)
+    def metrics():
+        return Response(generate_latest(), headers={"Content-Type": CONTENT_TYPE_LATEST})
     application.state.db = db_instance
     application.state.ws_manager = ws_manager
     application.state.avatars_dir = avatar_storage
